@@ -2,6 +2,7 @@ import { ReaderStore } from '../recovery/storage.mjs';
 import { assessRecord, elapsedFor, parseRecord } from '../evidence/bundle.mjs';
 import { describeEvent } from '../experiments/runs.mjs';
 import { downloadPaper } from '../evidence/paper.mjs';
+import { readEdition } from '../edition/catalog.mjs';
 
 const store = new ReaderStore();
 const output = document.querySelector('#review-output');
@@ -13,6 +14,16 @@ function el(name, value, className) {
   return item;
 }
 
+function sourceNote(record) {
+  const source = record?.source;
+  if (!source || typeof source !== 'object' || typeof source.reader !== 'string') {
+    return el('p', '来源读页：未登记 · 来源待核', 'attention');
+  }
+  const label = source.label || readEdition(source.edition).label;
+  const detail = [label, source.reader.slice(0, 8)].filter(Boolean).join(' · 读页 ');
+  return el('p', '来源读页：' + detail, 'muted');
+}
+
 function show(record, source) {
   const report = assessRecord(record);
   output.replaceChildren();
@@ -21,6 +32,7 @@ function show(record, source) {
   ribbon.id = 'review-verdict';
   const meta = el('p', source + (record?.imprint ? ' · ' + record.imprint : ''));
   output.append(heading, ribbon, meta);
+  if (record) output.append(sourceNote(record));
   if (!record || !report.checks.length) return;
   output.dataset.recordId = record.id;
   const summary = el('p', '实验跨度 ' + Math.round(elapsedFor(record)) + ' ms · 事件 ' + record.events.length + ' 条');
@@ -48,7 +60,9 @@ function show(record, source) {
 
 const query = new URL(location.href).searchParams;
 const requested = query.get('record');
-show(requested ? store.get(requested) : store.latest(), '本机交接架');
+const shelf = query.get('reader');
+const record = requested ? store.get(requested) : store.latest(shelf);
+show(record, '本机交接架');
 
 document.querySelector('#review-import').addEventListener('submit', async event => {
   event.preventDefault();

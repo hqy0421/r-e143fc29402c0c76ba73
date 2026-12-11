@@ -789,6 +789,10 @@ textarea {
   color: var(--muted);
 }
 
+.archive-row small.archive-source {
+  color: var(--pine);
+}
+
 .desk-footer {
   color: var(--muted);
   padding: 0 4vw 20px;

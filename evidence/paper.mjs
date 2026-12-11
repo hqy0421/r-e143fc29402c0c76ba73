@@ -39,13 +39,24 @@ function proofContents(proof) {
   ].join('');
 }
 
+function sourceLine(record) {
+  const source = record?.source;
+  if (!source || typeof source !== 'object') return '<p class="source unknown">来源读页：未登记 · 来源待核</p>';
+  const label = source.label || readEdition(source.edition).label;
+  const handle = typeof source.reader === 'string' ? source.reader.slice(0, 8) : null;
+  const detail = [escape(label), handle ? '读页 ' + escape(handle) : null].filter(Boolean).join(' · ');
+  return '<p class="source">来源读页：' + detail + '</p>';
+}
+
 export function proofHtml(record) {
   return [
     '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>纸面核样 · ' + escape(record.title) + '</title>',
     '<style>body{max-width:730px;margin:40px auto;padding:18px;color:#283b33;font:16px/1.6 Georgia,serif}h1{font-size:34px}',
     'section{border-top:1px solid #afbdad;margin:20px 0;padding:10px 0}img{display:block;max-width:100%;height:auto}',
-    'blockquote{background:#edf2e9;padding:18px;margin:12px 0}small{color:#515e56}@media print{section{break-inside:avoid}}</style>',
+    'blockquote{background:#edf2e9;padding:18px;margin:12px 0}small{color:#515e56}.source{color:#515e56}.source.unknown{color:#905038}',
+    '@media print{section{break-inside:avoid}}</style>',
     '<body><h1>纸面核样</h1><p>' + escape(record.title) + ' · ' + escape(record.imprint) + '</p>',
+    sourceLine(record),
     proofContents(record.proof),
     '<footer>交接编号 ' + escape(record.id) + '</footer></body></html>',
   ].join('\n');

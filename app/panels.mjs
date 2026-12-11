@@ -3,6 +3,7 @@ import { comparisonRows } from '../evidence/compare.mjs';
 import { assessRecord } from '../evidence/bundle.mjs';
 import { checkDelivery } from '../experiments/budgets.mjs';
 import { installOptions } from './shell.mjs';
+import { readEdition } from '../edition/catalog.mjs';
 
 function item(name, text, className) {
   const element = document.createElement(name);
@@ -139,9 +140,12 @@ export function showArchive(host, records, actions) {
     const state = assessRecord(record);
     head.append(item('strong', record.title));
     head.append(item('small', formatDate(record.time[0]) + ' · ' + record.imprint + ' · ' + state.title));
+    head.append(item('small', sourceLabel(record), 'archive-source'));
     const buttons = item('div', null, 'archive-actions');
     const review = item('a', '检视', 'button');
-    review.setAttribute('href', '/review?record=' + encodeURIComponent(record.id));
+    const href = new URL('/review', location.origin);
+    href.searchParams.set('record', record.id);
+    review.setAttribute('href', href.href);
     review.target = '_blank';
     review.rel = 'noopener';
     const json = item('button', '交接 JSON');
@@ -153,6 +157,13 @@ export function showArchive(host, records, actions) {
     row.append(head, buttons);
     host.append(row);
   }
+}
+
+function sourceLabel(record) {
+  const source = record.source;
+  if (!source || typeof source !== 'object' || typeof source.reader !== 'string') return '来源待核';
+  const label = source.label || readEdition(source.edition).label;
+  return '来源读页 ' + label + ' · ' + source.reader.slice(0, 8);
 }
 
 export function chooseRecords(leftSelect, rightSelect, records) {

@@ -14,7 +14,7 @@ import { checkRead, checkCapture, rerunAdvice } from '../experiments/budgets.mjs
 import { Bookmarks } from '../recovery/bookmarks.mjs';
 import { ReaderStore } from '../recovery/storage.mjs';
 import { Journeys } from '../recovery/journeys.mjs';
-import { buildCapture, createRecord } from '../evidence/bundle.mjs';
+import { buildCapture, createRecord, readerSource } from '../evidence/bundle.mjs';
 import { compareRecords } from '../evidence/compare.mjs';
 import { downloadBundle, downloadPaper } from '../evidence/paper.mjs';
 import { TraceControls } from './ledger.mjs';
@@ -52,6 +52,8 @@ export class Desk {
   #trace;
   #paintRequest = 0;
   #documentKey = crypto.randomUUID();
+  #instance = crypto.randomUUID();
+  #reader;
   #round = 0;
 
   constructor(root) {
@@ -74,6 +76,11 @@ export class Desk {
   }
 
   open() {
+    this.#reader = this.#store.claimReader(this.#instance, performance.getEntriesByType('navigation')[0]?.type);
+    setInterval(() => this.#store.holdReader(this.#reader, this.#instance), 4000);
+    window.addEventListener('pagehide', event => {
+      if (!event.persisted) this.#store.releaseReader(this.#instance);
+    });
     installOptions(this.$('edition-option'), labelOptions(editions));
     installOptions(this.$('measure-option'), labelOptions(measures));
     installOptions(this.$('profile-option'), Object.entries(resourceProfiles));
@@ -321,7 +328,10 @@ export class Desk {
     this.#page.action('run-finish', {});
     const run = this.#runs.seal(Date.now());
     const cost = collectCosts(this.#timings.resources, run.resourceStart);
-    const record = createRecord({ run, cost, journey: this.#journeys.latest(), options: this.#parameters, now: Date.now() });
+    const record = createRecord({
+      run, cost, journey: this.#journeys.latest(), options: this.#parameters, now: Date.now(),
+      source: readerSource({ reader: this.#reader, edition: this.#parameters.edition, now: Date.now() }),
+    });
     if (!this.#store.commit(record)) return this.#say('本机没能封存记录，检查浏览器存储额度。');
     this.#drawReadings();
     this.#drawBench();
@@ -347,11 +357,22 @@ export class Desk {
       const refs = { gate: this.$('resource-gate'), total: this.$('cost-totals'), list: this.$('resource-list'), chunks: this.$('chunk-list') };
       showResources(refs, costs, classifyBuild(this.#manifest, rows));
     } else if (this.#bench === 'comparison') {
-      chooseRecords(this.$('left-record'), this.$('right-record'), this.#store.records());
+      chooseRecords(this.$('left-record'), this.$('right-record'), this.#store.shelf(this.#reader));
       this.#compare();
     } else if (this.#bench === 'handover') {
-      showArchive(this.$('archive-list'), this.#store.records(), archiveActions);
+      this.#showArchive();
     }
+  }
+
+  #showArchive() {
+    const records = this.#store.shelf(this.#reader);
+    const viewer = new URL('/review', location.origin);
+    viewer.searchParams.set('reader', this.#reader);
+    if (records.length) viewer.searchParams.set('record', records.at(-1).id);
+    const link = this.$('review-latest');
+    link.href = viewer.href;
+    link.hidden = records.length === 0;
+    showArchive(this.$('archive-list'), records, archiveActions);
   }
 
   #compare() {

@@ -71,6 +71,20 @@ test('paper files preserve quotation text and review requires a usable sample', 
   assert.equal(checkRead({ startedAt: 0, events: [] }, 699).pass, false);
 });
 
+test('paper names the source reader and flags unregistered legacy files', () => {
+  const record = sampleRecord();
+  const page = proofHtml({
+    ...record,
+    source: { reader: 'reader-a1b2c3d4', edition: 'revised', label: '晨刊复校', recordedAt: 4000 },
+  });
+  assert.match(page, /<h2>取样正文<\/h2>/);
+  assert.match(page, /<blockquote>刻度 &lt; 80<\/blockquote>/);
+  assert.match(page, /交接编号 local-proof/);
+  assert.match(page, /来源读页：晨刊复校 · 读页 reader-a/);
+  const legacy = proofHtml({ ...sampleRecord(), source: null });
+  assert.match(legacy, /来源读页：未登记 · 来源待核/);
+});
+
 test('closed sample comparison associates conditions and geometry from each record', () => {
   const left = sampleRecord();
   const right = structuredClone(left);
@@ -96,6 +110,43 @@ test('record retention and dedicated reader settings occupy distinct stores', ()
   assert.equal(two.readSession('settings'), null);
   assert.equal(one.commit(sampleRecord()), true);
   assert.equal(two.latest().id, 'local-proof');
+});
+
+test('each reader shelf lists only its own sealed records', () => {
+  const make = () => {
+    const contents = new Map();
+    return { getItem: key => contents.get(key) ?? null, setItem: (key, val) => contents.set(key, val) };
+  };
+  const local = make();
+  const morning = new ReaderStore(make(), local);
+  const evening = new ReaderStore(make(), local);
+  const first = morning.claimReader('instance-a', 'navigate');
+  const second = evening.claimReader('instance-b', 'navigate');
+  assert.notEqual(first, second);
+  morning.commit({ ...sampleRecord(), id: 'm-record', source: { reader: first } });
+  evening.commit({ ...sampleRecord(), id: 'e-record', source: { reader: second } });
+  assert.deepEqual(morning.shelf(first).map(row => row.id), ['m-record']);
+  assert.deepEqual(evening.shelf(second).map(row => row.id), ['e-record']);
+  assert.equal(morning.latest(first).id, 'm-record');
+});
+
+test('a duplicated reader tab is issued its own identity while a reload is not', () => {
+  const make = () => {
+    const contents = new Map();
+    return { getItem: key => contents.get(key) ?? null, setItem: (key, val) => contents.set(key, val) };
+  };
+  const local = make();
+  const original = new ReaderStore(make(), local);
+  const reader = original.claimReader('tab-1', 'navigate');
+  // A duplicated tab copies sessionStorage, holding the same reader id.
+  const copiedSession = make();
+  copiedSession.setItem('tlp:reader', JSON.stringify(reader));
+  const copy = new ReaderStore(copiedSession, local);
+  const copyReader = copy.claimReader('tab-2', 'navigate');
+  assert.notEqual(copyReader, reader);
+  // A reload re-enters the same reader.
+  const reload = new ReaderStore(copiedSession, local);
+  assert.equal(reload.claimReader('tab-2', 'reload'), copyReader);
 });
 
 test('plate endpoints select only the three local test specimens', () => {

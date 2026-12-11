@@ -26,7 +26,7 @@ export function buildCapture({ frame, options, selection, notes, bookmark, plate
   return packCapture(frame, options, selection, notes, bookmark, plate);
 }
 
-export function createRecord({ run, cost, journey, options, now }) {
+export function createRecord({ run, cost, journey, options, now, source = null }) {
   const proof = run.capture;
   const read = checkRead(run, now);
   const transfer = checkDelivery(cost);
@@ -43,7 +43,17 @@ export function createRecord({ run, cost, journey, options, now }) {
     proof,
     costs: cost,
     journey: journey ?? null,
+    source: source ?? null,
     checks: { read, transfer, frame },
+  };
+}
+
+export function readerSource({ reader, edition, now }) {
+  return {
+    reader,
+    edition,
+    label: readEdition(edition).label,
+    recordedAt: now,
   };
 }
 
